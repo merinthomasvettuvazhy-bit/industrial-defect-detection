@@ -1,1 +1,13 @@
 
+
+# Project-specific
+.venv/
+dataset/mvtec_ad/
+model/weights/*.pt
+model/weights/*_metrics.json
+database/*.db
+static/uploads/*
+static/results/*
+reports/*
+tests/synthetic_data/
+!.gitkeep

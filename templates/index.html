@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ project_name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body data-max-mb="{{ max_mb }}">
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">◎</span>
+    <div>
+      <h1>{{ project_name }}</h1>
+      <p>PatchCore anomaly detection for industrial surface inspection</p>
+    </div>
+  </div>
+  <div class="health" id="health" title="Backend / model status">
+    <span class="dot" id="healthDot"></span><span id="healthText">Checking…</span>
+  </div>
+</header>
+
+<div id="banner" class="banner hidden" role="alert"></div>
+
+<main class="container">
+  <section class="kpis" aria-label="Key figures">
+    <div class="card kpi"><span class="kpi-label">Images inspected</span><span class="kpi-value" id="kpiTotal">–</span></div>
+    <div class="card kpi bad"><span class="kpi-label">Defective</span><span class="kpi-value" id="kpiDefective">–</span></div>
+    <div class="card kpi good"><span class="kpi-label">Non-defective</span><span class="kpi-value" id="kpiNormal">–</span></div>
+    <div class="card kpi warn"><span class="kpi-label">Uncertain</span><span class="kpi-value" id="kpiUncertain">–</span></div>
+    <div class="card kpi accent">
+      <span class="kpi-label">Test-set accuracy (image level)</span>
+      <span class="kpi-value" id="kpiAcc">–</span>
+      <span class="kpi-sub" id="kpiAccSub">From model evaluation only</span>
+    </div>
+  </section>
+
+  <section class="grid two">
+    <div class="card">
+      <h2>Inspect an image</h2>
+      <div class="field">
+        <label for="categorySelect">Product category</label>
+        <select id="categorySelect"></select>
+      </div>
+      <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload image">
+        <div id="dropPrompt">
+          <p class="drop-title">Drag &amp; drop an image here</p>
+          <p class="muted">JPG, JPEG or PNG · up to {{ max_mb }} MB</p>
+          <button type="button" class="btn ghost" id="browseBtn">Browse image</button>
+        </div>
+        <img id="preview" class="preview hidden" alt="Selected image preview">
+        <input type="file" id="fileInput" accept=".jpg,.jpeg,.png,image/jpeg,image/png" hidden>
+      </div>
+      <p id="fileMeta" class="muted small"></p>
+      <div class="progress hidden" id="progress"><div class="bar" id="progressBar"></div></div>
+      <div class="row">
+        <button class="btn primary" id="analyzeBtn" disabled>Analyze image</button>
+        <button class="btn ghost" id="clearBtn" disabled>Clear</button>
+      </div>
+      <p id="uploadError" class="error hidden" role="alert"></p>
+    </div>
+
+    <div class="card" id="resultCard">
+      <h2>Detection result</h2>
+      <div id="resultEmpty" class="empty">Upload and analyze an image to see results.</div>
+      <div id="resultBody" class="hidden">
+        <div class="status-row">
+          <span class="status-pill" id="statusPill"></span>
+          <span class="muted" id="resultMeta"></span>
+        </div>
+        <div class="metrics">
+          <div><span class="m-label">Anomaly score</span><span class="m-value" id="rScore"></span></div>
+          <div><span class="m-label">Decision threshold</span><span class="m-value" id="rThr"></span></div>
+          <div><span class="m-label">Defect regions</span><span class="m-value" id="rCount"></span></div>
+          <div><span class="m-label">Defect category</span><span class="m-value" id="rCat"></span></div>
+        </div>
+        <div class="images">
+          <figure><img id="imgOriginal" alt="Original image"><figcaption>Original</figcaption></figure>
+          <figure><img id="imgAnnotated" alt="Annotated image"><figcaption>Annotated (heatmap + boxes)</figcaption></figure>
+        </div>
+        <p class="muted small" id="rNote"></p>
+        <div class="row">
+          <a class="btn ghost" id="dlPdf" href="#">Download PDF report</a>
+          <a class="btn ghost" id="dlCsv" href="#">Download CSV</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Analytics</h2>
+    <div id="analyticsEmpty" class="empty hidden">No inspections yet. Charts appear after your first analysis.</div>
+    <div id="charts" class="grid four">
+      <div class="chart-box"><h3>Defective vs non-defective</h3><canvas id="chStatus"></canvas></div>
+      <div class="chart-box"><h3>Defect category distribution</h3><canvas id="chDefect"></canvas></div>
+      <div class="chart-box"><h3>Inspections by product category</h3><canvas id="chProduct"></canvas></div>
+      <div class="chart-box"><h3>Inspection trend</h3><canvas id="chTrend"></canvas></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Model evaluation <span class="muted small">(measured on the held-out MVTec AD test split)</span></h2>
+    <div id="evalEmpty" class="empty hidden">No evaluation results found. Run <code>python model/train.py</code> to train and evaluate.</div>
+    <div class="table-wrap"><table id="evalTable" class="hidden">
+      <thead><tr><th>Category</th><th>Image accuracy</th><th>Precision</th><th>Recall</th><th>F1</th>
+        <th>Image AUROC</th><th>Pixel AUROC (localization)</th><th>Test images</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </section>
+
+  <section class="card">
+    <div class="row space">
+      <h2>Inspection history</h2>
+      <div class="row">
+        <a class="btn ghost" id="exportAll" href="/api/report/all.csv">Export all (CSV)</a>
+        <button class="btn danger" id="resetBtn">Clear history</button>
+      </div>
+    </div>
+    <div id="historyEmpty" class="empty hidden">No inspection history yet.</div>
+    <div class="table-wrap"><table id="historyTable" class="hidden">
+      <thead><tr><th>ID</th><th>Time</th><th>Image</th><th>Category</th><th>Status</th><th>Score</th><th>Defects</th><th>Report</th></tr></thead>
+      <tbody></tbody>
+    </table></div>
+  </section>
+</main>
+
+<div class="modal hidden" id="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal-box">
+    <h3 id="modalTitle">Clear all inspection history?</h3>
+    <p>This permanently deletes every record and stored image. Type <strong>RESET</strong> to confirm.</p>
+    <input type="text" id="confirmInput" autocomplete="off" placeholder="RESET">
+    <div class="row">
+      <button class="btn danger" id="confirmBtn" disabled>Delete everything</button>
+      <button class="btn ghost" id="cancelBtn">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<footer class="footer muted small">Scores are PatchCore nearest-neighbour distances, not probabilities. The model localises anomalies; it does not name defect types.</footer>
+
+<script src="{{ url_for('static', filename='js/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
